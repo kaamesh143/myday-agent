@@ -1,7 +1,7 @@
 # myday-agent: project plan
 
 Single source of truth for scope, learning goals, architecture and roadmap.
-Last updated: 2026-10-30.
+Last updated: 2026-12-04 (Jarvis scope and Beelink hosting, proposed in ADR-0003 and ADR-0004).
 
 ## 1. Business context
 
@@ -18,6 +18,8 @@ account, read-only.
 | R3 | Chat by text; voice notes from week 16 | "Am I free Thursday afternoon?" |
 | R4 | High security | Allowlist, read-only scopes, no data leaks |
 | R5 | Open source (MIT) and generic | Personal settings in config, not code |
+| R6 | Finance: import SEK and INR bank exports, answer questions; currencies never mixed without a dated rate | "What did I spend on food in November?" |
+| R7 | Groww trading via owner's scripts; every order needs an Approve tap; off by default | "Buy 1 X at limit 100" → card → Approve → order |
 
 **Decisions**
 
@@ -29,8 +31,12 @@ account, read-only.
 | Missed 07:00 run | Sent on restart, marked "(late)" |
 | Weekends | Brief says "No share update today" when no email |
 
-**Out of scope:** WhatsApp, Jarvis (separate project), sending/deleting
-email, trading actions.
+**Out of scope:** WhatsApp, sending/deleting email.
+
+**Proposed 2026-12-04 (ADR-0003):** this repo becomes the Jarvis assistant.
+New in scope: personal finance from SEK and INR bank exports (R6) and Groww
+trading through the owner's existing scripts, behind a Telegram Approve button
+and off by default (R7).
 
 **Known limitation:** QR codes that exist only in an airline app or behind a
 website login cannot be fetched; the bot sends booking details and the link.
@@ -83,7 +89,7 @@ Telegram ◄─polling─► Orchestrator (harness)
 | Google | Calendar + Gmail APIs, read-only |
 | Frameworks | Hand-written agent first, then LangGraph; MCP, UTCP, A2A |
 | Evals / tracing | pytest + LLM-as-judge, Ragas, promptfoo/DeepEval; Langfuse, OpenTelemetry GenAI |
-| Runtime | Docker Compose; M4 laptop (dev) → Oracle Always Free ARM VM (prod) |
+| Runtime | Docker Compose; M4 laptop (dev) → Beelink Mini S12 Pro, Ubuntu Server, amd64 (prod). Oracle Always Free VM only as the static-IP exit for Groww orders (ADR-0004) |
 
 ### 3A. Agent harness
 
@@ -99,7 +105,7 @@ LLM-as-judge) → report (score, cost, latency) → compare with baseline.
 ```
 commit → pre-commit (gitleaks, ruff) → CI (tests, mypy, pip-audit, CodeQL)
 → AI quality gate (PR: small eval; nightly/release: full eval + red-team)
-→ build arm64 image (Trivy, SBOM) → staging (test bot, smoke tests) → prod → monitor
+→ build amd64 image (Trivy, SBOM) → staging (test bot, smoke tests) → prod → monitor
 ```
 
 - Gate fails on: score drop > 5 %, cost/latency up > 20 %, any safety test failing.
@@ -113,8 +119,8 @@ commit → pre-commit (gitleaks, ruff) → CI (tests, mypy, pip-audit, CodeQL)
 |---|---|---|---|
 | Dev | M4 laptop | test bot | owner's (local) |
 | CI | GitHub runners | mocked | synthetic |
-| Staging | Oracle VM | test bot | owner's |
-| Prod | Oracle VM | real bot | owner's |
+| Staging | Beelink (second compose project) | test bot | owner's |
+| Prod | Beelink | real bot | owner's |
 
 ### 3C. Protocols
 
@@ -166,7 +172,7 @@ commit → pre-commit (gitleaks, ruff) → CI (tests, mypy, pip-audit, CodeQL)
 | 11–12 | 11–24 Jan | Eval harness + AI quality gate | promptfoo / DeepEval; Claude vs Ollama | Evals in CI + report |
 | 13 | 25–31 Jan | Multi-agent with A2A | — | Single vs multi comparison |
 | 14 | 1–7 Feb | Safeguards + red-team | Guardrail models | Security report |
-| 15 | 8–14 Feb | Deploy pipeline → Oracle | OpenTelemetry GenAI | Running 24/7, runbook |
+| 15 | 8–14 Feb | Deploy pipeline → Beelink | OpenTelemetry GenAI | Running 24/7, runbook |
 | 16 | 15–21 Feb | Voice notes, QR, feedback loop | — | Demo video |
 | 17 | 22–28 Feb | v1.0 release | Stretch: MLX fine-tuning | Release, blog post, retrospective |
 
@@ -183,7 +189,7 @@ Each track is taught through a feature of the bot.
 | E. Retrieval | Embeddings, vector DB, RAG, reranking, memory | Questions about past emails (Wk 7-10) |
 | F. Evals | Datasets, graders, LLM-as-judge, Ragas, promptfoo, CI gate | Quality gate (Wk 10-12) |
 | G. Safety | Prompt injection, guardrails, OWASP LLM Top 10, red-team | Attack tests (Wk 14) |
-| H. LLMOps and deployment | Tracing, cost tracking, OpenTelemetry, CI/CD, rollback | Oracle VM (Wk 15) |
+| H. LLMOps and deployment | Tracing, cost tracking, OpenTelemetry, CI/CD, rollback | Beelink (Wk 2 manual, Wk 15 pipeline) |
 | I. Multimodal and local models | Whisper, QR from PDF, Ollama comparison | Voice and Claude-vs-local evals (Wk 11, 16) |
 
 ## 4B. Priority levels
@@ -215,6 +221,18 @@ If the schedule slips, cut from the bottom, not the top.
 
 Pacing decision (31 Oct 2026): keep the 17-week timeline. Cut Explore items first if behind.
 
+## 4E. Holiday sprint (4 Dec 2026 – 2 Jan 2027, proposed)
+
+About 3.5 h/day. Pulls finance and Groww forward; the weeks above continue in January.
+
+| Week | Dates | Main work |
+|---|---|---|
+| H1 | 4–7 Dec | Clean up open PRs, ADR-0003/0004, prepare Ubuntu USB stick |
+| H2 | 8–14 Dec | Beelink: Ubuntu Server LTS, SSH keys only, firewall, Docker, bot 24/7, nightly `data/` backup. Finance v1: one bank CSV → SQLite |
+| H3 | 15–21 Dec | Finance v2 (SEK/INR separate, categories); LangGraph rebuild; RAG 1 on the Obsidian vault |
+| H4 | 22–28 Dec | Groww: Oracle VM + WireGuard; read-only tools first, then order tool behind Approve |
+| H5 | 29 Dec–2 Jan | Evals (finance + trading safety: injection never places an order); voice notes |
+
 ## 5. Open items
 
 | Item | Needed by |
@@ -222,3 +240,6 @@ Pacing decision (31 Oct 2026): keep the 17-week timeline. Cut Explore items firs
 | Anthropic API key with monthly spend limit | Week 1 Tue |
 | Google Cloud project + OAuth (read-only) | Week 1 Thu |
 | Gmail label `Assistant/Shares` + filter | Week 2 |
+| Location of the owner's Obsidian RAG LifeOS project | H3 |
+| Groww: do read-only API calls also need the whitelisted IP? | H4 |
+| Oracle: is a free reserved public IP still offered? | H4 |
